@@ -65,7 +65,22 @@ reporting success. The topic handoff documents outcomes and ambiguity handling.
 Production account verification, durable project grants, provider reset evidence,
 writer-atomic continuation, default-terminal attachment, scheduler and global work
 inventory still require trusted adapters. Native Client exposes responsive reads
-and attach/detach but no writer-atomic dispatch API. A detached no-turn thread
-returned “native attach unconfirmed” in the aggregate test on Linux Stock 0.171.0.
-Do not automatically replay that operation. Keep recovery pending until the
-required adapters and exact reattachment have been verified.
+and attach/detach but no writer-atomic dispatch API.
+
+Linux Stock 0.171.0 accepted thread/read on a detached zero-turn thread, then
+rejected thread/resume with matched RPC ID 3 and code -32600 because the thread
+had no rollout. Keep this as a negative check. Server repair PR #14 targets
+int/core and requires independent review.
+
+With one completed disposable turn, Core::resume recovered the original binding,
+cwd and previous user and assistant items. A concurrent writer was refused and
+a peer remained responsive. A private harness supplied the turn on the native
+connection and counted one loopback provider request. The account authority and
+project policy were fixtures. This check covers live native reattachment only.
+
+N must leave monitor admission pending until the owner supplies an authorized
+disposable binding, current account/profile grant and a supported read-only
+authority. Reauthorize the full binding and cwd, verify native lookup, then
+pass that exact binding to the monitor. Keep automatic continuation pending
+until writer-atomic dispatch, provider reset evidence, and owner lifecycle
+adapters have been verified. Never replay an uncertain effect.
