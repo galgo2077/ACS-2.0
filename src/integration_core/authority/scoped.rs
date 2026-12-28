@@ -95,6 +95,45 @@ impl<R: NativeAccountReader, O: Owner> Owner for ScopedOwner<R, O> {
     }
 }
 
+/// Failed startup can retain a supervisor. Keep this error in owner custody
+/// and retry retirement after inventory clears, before leaving the process.
+#[must_use]
+pub struct ScopedOpenError {
+    pub diagnostic: Diagnostic,
+    pending: Option<(Core<ScopedIdentity<SupervisorConnection>>, ServerScope)>,
+}
+
+impl From<Diagnostic> for ScopedOpenError {
+    fn from(diagnostic: Diagnostic) -> Self {
+        Self {
+            diagnostic,
+            pending: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for ScopedOpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScopedOpenError")
+            .field("retirement_pending", &self.pending.is_some())
+            .finish()
+    }
+}
+
+impl ScopedOpenError {
+    /// True releases custody only after confirmed retirement (or preflight failure).
+    /// False and errors preserve both the coordinator and its exclusive locks.
+    pub fn retire(&mut self) -> AcsResult<bool> {
+        if let Some((core, scope)) = &self.pending {
+            if !core.shutdown_idle(scope)? {
+                return Ok(false);
+            }
+            self.pending = None;
+        }
+        Ok(true)
+    }
+}
+
 /// Owner-only production bootstrap. The caller supplies the privately enrolled
 /// run directory, never a client-selected grant path.
 pub fn open_scoped(
@@ -102,7 +141,7 @@ pub fn open_scoped(
     owner: impl Owner + 'static,
     runtime: PathBuf,
     binary: PathBuf,
-) -> AcsResult<Core<ScopedIdentity<SupervisorConnection>>> {
+) -> Result<Core<ScopedIdentity<SupervisorConnection>>, ScopedOpenError> {
     let enrollment = directory.join("enrollment.json");
     if directory
         .canonicalize()
@@ -112,14 +151,14 @@ pub fn open_scoped(
         != Some(directory.as_os_str())
         || !fs::metadata(directory).is_ok_and(|m| m.mode() & 0o777 == 0o700)
     {
-        return Err(denied());
+        return Err(denied().into());
     }
     let e: Enrollment = read_private(&enrollment).ok_or_else(denied)?;
     if UNIX_EPOCH
         .checked_add(Duration::from_secs(e.expires_unix))
         .is_none_or(|d| d <= SystemTime::now())
     {
-        return Err(denied());
+        return Err(denied().into());
     }
     // The runtime lock alone cannot exclude a second caller using a different
     // runtime for the same enrolled native home.
@@ -130,7 +169,7 @@ pub fn open_scoped(
         || meta.mode() & 0o777 != 0o700
         || e.home.canonicalize().ok().as_deref().map(Path::as_os_str) != Some(e.home.as_os_str())
     {
-        return Err(denied());
+        return Err(denied().into());
     }
     home_lock.try_lock().map_err(|_| denied())?;
     let mut routes = HashMap::new();
@@ -153,11 +192,11 @@ pub fn open_scoped(
                 )
                 .is_some()
         {
-            return Err(denied());
+            return Err(denied().into());
         }
     }
     if routes.is_empty() || directory.starts_with(&e.home) || e.native_user_id.trim().is_empty() {
-        return Err(denied());
+        return Err(denied().into());
     }
     let scope = ServerScope {
         user_scope: UserScope(e.user.clone()),
@@ -207,14 +246,29 @@ pub fn open_scoped(
         runtime,
         binary,
     )?;
-    if let Err(error) = core.provision_account(&provider, scope.clone(), e.home.clone(), e.config) {
-        core.shutdown_idle(&scope)?;
-        return Err(error);
-    }
-    if !matches!(policy.identity.verify_grant(&policy.approved,&scope,&e.home),NativeAuthorization::Verified{valid_until} if valid_until>SystemTime::now())
-    {
-        core.shutdown_idle(&scope)?;
-        return Err(denied());
+    let startup = core
+        .provision_account(&provider, scope.clone(), e.home.clone(), e.config)
+        .and_then(|()| {
+            match policy
+                .identity
+                .verify_grant(&policy.approved, &scope, &e.home)
+            {
+                NativeAuthorization::Verified { valid_until }
+                    if valid_until > SystemTime::now() =>
+                {
+                    Ok(())
+                }
+                _ => Err(denied()),
+            }
+        });
+    if let Err(diagnostic) = startup {
+        let mut failure = ScopedOpenError {
+            diagnostic,
+            pending: Some((core, scope)),
+        };
+        // A negative result or inventory error leaves custody in the returned error.
+        let _ = failure.retire();
+        return Err(failure);
     }
     core.locks = Some(policy);
     Ok(core)

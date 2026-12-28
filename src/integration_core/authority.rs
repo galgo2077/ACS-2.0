@@ -414,6 +414,6 @@ fn read_private<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
 #[cfg(target_os = "linux")]
 mod scoped;
 #[cfg(target_os = "linux")]
-pub use scoped::open_scoped;
+pub use scoped::{open_scoped, ScopedOpenError};
 #[cfg(target_os = "linux")]
 pub use scoped::ScopedIdentity;

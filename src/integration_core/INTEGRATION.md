@@ -131,3 +131,8 @@ existing Session inside the same coordinator. Stop on ambiguity. On failure or
 expiry, stop admissions, revoke the run's grants, detach owned writers and call
 Core::shutdown_idle with the enrolled server scope. A false result means the
 server is still held or busy. Keep custody until its inventory is resolved.
+
+On open_scoped failure the root owner must retain ScopedOpenError. Call
+retire() on that same error. Only Ok(true) releases custody. Ok(false) or
+an inventory error requires holding the process and error across bounded
+retry attempts until the owner confirms retirement. Keep admissions closed.
