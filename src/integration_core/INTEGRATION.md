@@ -104,6 +104,14 @@ initialized connection. The coordinator's `AttestedConnection` provider must
 pin that connection to the intended process and home, verify file credential
 storage and effective profile, and return it without reentering Hub. Admission
 requires a matching ChatGPT user ID. Stock's account response alone cannot
-verify a project, effective profile or existing server. The current Hub keeps
-its child handle private. Live deployment still needs the trusted endpoint
-provider and a current owner-issued grant.
+verify a project, effective profile or existing server.
+On Linux, create a default `SupervisorConnection` and pass a clone to
+`GrantAuthority::new`. After Core::open, call Core::provision_account with
+the same provider, registered scope, isolated canonical home and complete
+independently approved Stock config/read config object for that profile.
+The coordinator starts a metadata-only supervisor before admitting any thread.
+Provision before exposing the coordinator to clients. Stock is launched with
+file credentials forced on its command line. On each checkout the adapter
+compares effective settings and connects to the pinned child through its
+private Unix endpoint. A reaped child requires fresh provisioning with a new
+provider and coordinator. Keep effective configuration private.

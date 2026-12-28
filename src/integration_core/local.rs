@@ -81,6 +81,8 @@ impl<A: AccountAuthority + Send + Sync> Boundary for Adapter<A> {
 }
 
 pub struct Core<A> {
+    #[cfg(target_os = "linux")]
+    binary: PathBuf,
     accounts: Arc<AccountResolver<A>>,
     hub: Hub,
     owner: SharedOwner,
@@ -129,13 +131,36 @@ impl<A: AccountAuthority + Send + Sync + 'static> Core<A> {
             owner: owner.clone(),
             user,
             runtime,
-            binary,
+            binary: binary.clone(),
         })?;
         Ok(Self {
+            #[cfg(target_os = "linux")]
+            binary,
             accounts,
             hub,
             owner,
         })
+    }
+
+    /// Owner-only bootstrap before exposing Core to clients. The owner binds
+    /// the complete approved config to the registered profile independently.
+    #[cfg(target_os = "linux")]
+    pub fn provision_account(
+        &mut self,
+        provider: &super::authority::SupervisorConnection,
+        scope: ServerScope,
+        home: PathBuf,
+        config: serde_json::Value,
+    ) -> AcsResult<()> {
+        provider.provision(
+            &self.hub,
+            scope,
+            Settings {
+                home,
+                binary: self.binary.clone(),
+            },
+            config,
+        )
     }
 
     pub fn launch(
