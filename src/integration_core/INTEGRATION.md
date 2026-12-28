@@ -115,3 +115,24 @@ file credentials forced on its command line. On each checkout the adapter
 compares effective settings and connects to the pinned child through its
 private Unix endpoint. A reaped child requires fresh provisioning with a new
 provider and coordinator. Keep effective configuration private.
+
+For concurrent disposable bindings, the trusted Linux root caller invokes
+`integration_core::authority::open_scoped(directory, inventory, runtime, binary)`
+once. Supply the owner-enrolled directory and existing owner inventory. Keep
+the returned Core and both Session handles in the same coordinator. Use the
+enrolled account alias, project, worktree and canonical cwd with Core::launch.
+The owner console reserves a new run directory and publishes enrollment last.
+Activation delegates adding exactly the first confirmed new binding per route.
+All cooperating admissions and revocations use the persistent per-route locks.
+The account check uses the independent enrollment and pinned supervisor. A
+revoked route cannot borrow a peer record. Keep the released writer detached
+only when native continuity is known. Otherwise transfer exclusive use of the
+existing Session inside the same coordinator. Stop on ambiguity. On failure or
+expiry, stop admissions, revoke the run's grants, detach owned writers and call
+Core::shutdown_idle with the enrolled server scope. A false result means the
+server is still held or busy. Keep custody until its inventory is resolved.
+
+On open_scoped failure the root owner must retain ScopedOpenError. Call
+retire() on that same error. Only Ok(true) releases custody. Ok(false) or
+an inventory error requires holding the process and error across bounded
+retry attempts until the owner confirms retirement. Keep admissions closed.

@@ -80,7 +80,13 @@ impl<A: AccountAuthority + Send + Sync> Boundary for Adapter<A> {
     }
 }
 
+pub(super) trait AdmissionLocks: Send + Sync {
+    fn acquire(&self, scope: &SessionScope, cwd: &Path) -> AcsResult<std::fs::File>;
+    fn admit_created(&self, binding: &SessionBinding, cwd: &Path) -> AcsResult<()>;
+}
+
 pub struct Core<A> {
+    pub(super) locks: Option<Arc<dyn AdmissionLocks>>,
     #[cfg(target_os = "linux")]
     binary: PathBuf,
     accounts: Arc<AccountResolver<A>>,
@@ -97,6 +103,12 @@ pub struct Session<'a, A> {
 
 impl<A: AccountAuthority> Session<'_, A> {
     pub fn lookup(&self) -> AcsResult<bool> {
+        let _guard = self
+            .core
+            .locks
+            .as_ref()
+            .map(|l| l.acquire(&self.binding.scope, &self.invocation.cwd))
+            .transpose()?;
         self.core.accounts.reauthorize(&self.binding.scope.server)?;
         lock(&self.core.owner)?.authorize(
             &self.binding.scope,
@@ -134,6 +146,7 @@ impl<A: AccountAuthority + Send + Sync + 'static> Core<A> {
             binary: binary.clone(),
         })?;
         Ok(Self {
+            locks: None,
             #[cfg(target_os = "linux")]
             binary,
             accounts,
@@ -179,7 +192,18 @@ impl<A: AccountAuthority + Send + Sync + 'static> Core<A> {
             worktree_id,
         };
         let mut client = self.hub.client();
+        let _guard = self
+            .locks
+            .as_ref()
+            .map(|l| l.acquire(&scope, &invocation.cwd))
+            .transpose()?;
         let binding = client.attach_new(&scope, &invocation.cwd)?;
+        if let Some(locks) = &self.locks {
+            if let Err(e) = locks.admit_created(&binding, &invocation.cwd) {
+                client.detach(&binding)?;
+                return Err(e);
+            }
+        }
         Ok(Session {
             core: self,
             client,
@@ -194,6 +218,11 @@ impl<A: AccountAuthority + Send + Sync + 'static> Core<A> {
         invocation: NativeInvocation,
     ) -> AcsResult<Session<'_, A>> {
         let mut client = self.hub.client();
+        let _guard = self
+            .locks
+            .as_ref()
+            .map(|l| l.acquire(&binding.scope, &invocation.cwd))
+            .transpose()?;
         client.attach_existing(&binding, &invocation.cwd)?;
         Ok(Session {
             core: self,
