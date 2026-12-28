@@ -50,6 +50,7 @@ pub(super) fn claim(root: &Path) -> AcsResult<File> {
 pub(super) struct Server {
     pub settings: Settings,
     child: Child,
+    shutdown_requested: bool,
     #[cfg(target_os = "linux")]
     lifetime: Arc<()>,
     socket: PathBuf,
@@ -98,6 +99,7 @@ impl Server {
         let mut server = Self {
             settings,
             child,
+            shutdown_requested: false,
             socket,
             pinned: None,
             #[cfg(target_os = "linux")]
@@ -149,15 +151,30 @@ impl Server {
     }
     pub fn stop_if_idle(&mut self) -> AcsResult<bool> {
         if self.child.try_wait().map_err(transport)?.is_none() {
-            let mut c = self.connect()?;
-            let list = c.call("thread/loaded/list", json!({}))?;
-            if !list["data"].as_array().ok_or_else(invalid)?.is_empty()
-                || !list["nextCursor"].is_null()
-            {
-                return Ok(false);
+            if !self.shutdown_requested {
+                let mut c = self.connect()?;
+                let list = c.call("thread/loaded/list", json!({}))?;
+                if !list["data"].as_array().ok_or_else(invalid)?.is_empty()
+                    || !list["nextCursor"].is_null()
+                {
+                    return Ok(false);
+                }
+                drop(c);
+                // Our unreaped Child reserves its PID. Never escalate or signal twice.
+                rustix::process::kill_process(
+                    rustix::process::Pid::from_child(&self.child),
+                    rustix::process::Signal::INT,
+                )
+                .map_err(transport)?;
+                self.shutdown_requested = true;
             }
-            self.child.kill().map_err(transport)?;
-            self.child.wait().map_err(transport)?;
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while self.child.try_wait().map_err(transport)?.is_none() {
+                if Instant::now() >= deadline {
+                    return Ok(false);
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
         }
         self.unlink();
         Ok(true)
