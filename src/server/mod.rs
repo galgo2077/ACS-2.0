@@ -18,6 +18,9 @@ mod native;
 #[cfg(unix)]
 use native::{Connection, Server};
 
+#[cfg(target_os = "linux")]
+pub(crate) use native::AccountEndpoint;
+
 pub struct Settings {
     pub binary: PathBuf,
     pub home: PathBuf,
@@ -97,6 +100,30 @@ impl Hub {
             known: HashMap::new(),
             sequence: 0,
         }))))
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn provision_account(
+        &self,
+        scope: &ServerScope,
+        settings: Settings,
+    ) -> AcsResult<AccountEndpoint> {
+        let mut state = self.state()?;
+        state.check(scope)?;
+        if state.servers.contains_key(scope)
+            || state
+                .servers
+                .values()
+                .any(|s| s.settings.home == settings.home)
+        {
+            return Err(error(
+                ErrorKind::Authorization,
+                "scope or home already assigned",
+            ));
+        }
+        let server = Server::spawn(settings, &state.runtime, true)?;
+        let server = state.servers.entry(scope.clone()).or_insert(server);
+        server.account_endpoint()
     }
 
     pub fn client(&self) -> Client {

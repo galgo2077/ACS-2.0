@@ -50,12 +50,18 @@ pub(super) fn claim(root: &Path) -> AcsResult<File> {
 pub(super) struct Server {
     pub settings: Settings,
     child: Child,
+    #[cfg(target_os = "linux")]
+    lifetime: Arc<()>,
     socket: PathBuf,
     pinned: Option<(PathBuf, u64, u64)>,
 }
 
 impl Server {
     pub fn start(settings: Settings, runtime: &Path) -> AcsResult<Self> {
+        Self::spawn(settings, runtime, false)
+    }
+
+    pub(super) fn spawn(settings: Settings, runtime: &Path, isolated: bool) -> AcsResult<Self> {
         private(&settings.home)?;
         private(runtime)?;
         if !settings.binary.is_absolute() {
@@ -74,7 +80,11 @@ impl Server {
                 "private socket path too long",
             ));
         }
-        let child = Command::new(&settings.binary)
+        let mut command = Command::new(&settings.binary);
+        if isolated {
+            command.args(["-c", "cli_auth_credentials_store=\"file\""]);
+        }
+        let child = command
             .env_clear()
             .env("HOME", &settings.home)
             .env("CODEX_HOME", &settings.home)
@@ -90,6 +100,8 @@ impl Server {
             child,
             socket,
             pinned: None,
+            #[cfg(target_os = "linux")]
+            lifetime: Arc::new(()),
         };
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(10) {
@@ -133,17 +145,7 @@ impl Server {
             return Err(invalid());
         };
         let stream = UnixStream::connect(path).map_err(transport)?;
-        let timeout = Some(Duration::from_secs(5));
-        stream.set_read_timeout(timeout).map_err(transport)?;
-        stream.set_write_timeout(timeout).map_err(transport)?;
-        let (ws, _) = client("ws://localhost/", stream).map_err(transport)?;
-        let mut c = Connection { ws, id: 0 };
-        c.call(
-            "initialize",
-            json!({"clientInfo":{"name":"acs","version":"0.1.0"}}),
-        )?;
-        c.send(json!({"method":"initialized"}))?;
-        Ok(c)
+        initialize(stream)
     }
     pub fn stop_if_idle(&mut self) -> AcsResult<bool> {
         if self.child.try_wait().map_err(transport)?.is_none() {
@@ -243,5 +245,152 @@ impl Server {
         let _ = self.child.kill();
         let _ = self.child.wait();
         self.unlink();
+    }
+}
+
+fn initialize(stream: UnixStream) -> AcsResult<Connection> {
+    let timeout = Some(Duration::from_secs(5));
+    stream.set_read_timeout(timeout).map_err(transport)?;
+    stream.set_write_timeout(timeout).map_err(transport)?;
+    let (ws, _) = client("ws://localhost/", stream).map_err(transport)?;
+    let mut c = Connection { ws, id: 0 };
+    c.call(
+        "initialize",
+        json!({"clientInfo":{"name":"acs","version":"0.1.0"}}),
+    )?;
+    c.send(json!({"method":"initialized"}))?;
+    Ok(c)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) struct AccountEndpoint {
+    path: PathBuf,
+    inode: (u64, u64),
+    home: PathBuf,
+    pid: u32,
+    start: u64,
+    executable: PathBuf,
+    lifetime: std::sync::Weak<()>,
+}
+
+#[cfg(target_os = "linux")]
+fn start_time(pid: u32) -> Option<u64> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()
+}
+
+#[cfg(target_os = "linux")]
+impl Server {
+    pub(super) fn account_endpoint(&mut self) -> AcsResult<AccountEndpoint> {
+        self.endpoint()?;
+        let (path, dev, ino) = self.pinned.clone().ok_or_else(invalid)?;
+        let pid = self.child.id();
+        Ok(AccountEndpoint {
+            path,
+            inode: (dev, ino),
+            home: self.settings.home.clone(),
+            pid,
+            start: start_time(pid).ok_or_else(invalid)?,
+            executable: self.settings.binary.canonicalize().map_err(transport)?,
+            lifetime: Arc::downgrade(&self.lifetime),
+        })
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl AccountEndpoint {
+    pub(crate) fn verified(&self, home: &Path, approved: &Value) -> Option<WebSocket<UnixStream>> {
+        self.lifetime.upgrade()?;
+        private(home).ok()?;
+        private(self.path.parent()?).ok()?;
+        let meta = fs::symlink_metadata(&self.path).ok()?;
+        if home != self.home
+            || !meta.file_type().is_socket()
+            || meta.uid() != geteuid().as_raw()
+            || meta.mode() & 0o077 != 0
+            || (meta.dev(), meta.ino()) != self.inode
+        {
+            return None;
+        }
+        let stream = UnixStream::connect(&self.path).ok()?;
+        let peer = rustix::net::sockopt::socket_peercred(&stream).ok()?;
+        let exe = fs::read_link(format!("/proc/{}/exe", self.pid)).ok()?;
+        if peer.uid != geteuid()
+            || u32::try_from(peer.pid.as_raw_pid()).ok() != Some(self.pid)
+            || exe != self.executable
+            || start_time(self.pid) != Some(self.start)
+        {
+            return None;
+        }
+        let mut conn = initialize(stream).ok()?;
+        let current = conn
+            .call("config/read", json!({"includeLayers":false}))
+            .ok()?;
+        let config = current.get("config")?;
+        if config != approved
+            || config.get("cli_auth_credentials_store")?.as_str()? != "file"
+            || start_time(self.pid) != Some(self.start)
+            || self.lifetime.upgrade().is_none()
+        {
+            return None;
+        }
+        Some(conn.ws)
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod account_tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires direct disposable ACS_TEST_STOCK"]
+    fn pinned_account_transport() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::Builder::new()
+            .permissions(fs::Permissions::from_mode(0o700))
+            .tempdir_in("/tmp")
+            .unwrap();
+        let home = root.path().join("home");
+        fs::create_dir(&home).unwrap();
+        fs::set_permissions(&home, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut server = Server::spawn(
+            Settings {
+                home: home.clone(),
+                binary: std::env::var_os("ACS_TEST_STOCK").unwrap().into(),
+            },
+            root.path(),
+            true,
+        )
+        .unwrap();
+        let result = (|| {
+            let endpoint = server.account_endpoint().ok()?;
+            let config = server
+                .connect()
+                .ok()?
+                .call("config/read", json!({"includeLayers":false}))
+                .ok()?;
+            let approved = config.get("config")?;
+            if endpoint.verified(root.path(), approved).is_some()
+                || endpoint.verified(&home, &json!({})).is_some()
+            {
+                return None;
+            }
+            let ws = endpoint.verified(&home, approved)?;
+            let account = Connection { ws, id: 10 }
+                .call("account/read", json!({"refreshToken":false}))
+                .ok()?;
+            if !account.get("account")?.is_null() {
+                return None;
+            }
+            Some((endpoint, approved.clone()))
+        })();
+        server.stop_fixture();
+        drop(server);
+        let (endpoint, approved) = result.expect("pinned logged-out account transport");
+        assert!(endpoint.verified(&home, &approved).is_none());
     }
 }

@@ -4,7 +4,7 @@ Export `pub mod server;` from `src/lib.rs`. Add these dependencies and update th
 
 ```toml
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["process", "net"] }
 serde_json = "1"
 tempfile = "3.27"
 tungstenite = "0.30"
