@@ -226,13 +226,14 @@ impl Connection {
         let v = self
             .call(method, params)
             .map_err(|_| error(ErrorKind::UncertainEffect, "native attach unconfirmed"))?;
-        let actual = v["thread"]["id"].as_str().ok_or_else(invalid)?;
+        let unconfirmed = || error(ErrorKind::UncertainEffect, "native attach unconfirmed");
+        let actual = v["thread"]["id"].as_str().ok_or_else(unconfirmed)?;
         if actual.is_empty()
             || id.is_some_and(|i| i.0 != actual)
             || v["cwd"].as_str() != cwd.to_str()
             || v["thread"]["cwd"].as_str() != cwd.to_str()
         {
-            return Err(invalid());
+            return Err(unconfirmed());
         }
         Ok(ThreadId(actual.into()))
     }
