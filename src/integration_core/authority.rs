@@ -335,3 +335,76 @@ mod tests {
         assert!(!check());
     }
 }
+
+/// One owner-provisioned scope. Callbacks consult only this independent slot.
+#[cfg(target_os = "linux")]
+#[derive(Default, Clone)]
+pub struct SupervisorConnection(Arc<std::sync::OnceLock<ApprovedEndpoint>>);
+
+#[cfg(target_os = "linux")]
+struct ApprovedEndpoint {
+    scope: ServerScope,
+    config: serde_json::Value,
+    native: crate::server::AccountEndpoint,
+}
+
+#[cfg(target_os = "linux")]
+impl SupervisorConnection {
+    pub(super) fn provision(
+        &self,
+        hub: &crate::server::Hub,
+        scope: ServerScope,
+        settings: crate::server::Settings,
+        config: serde_json::Value,
+    ) -> AcsResult<()> {
+        let invalid = || Diagnostic {
+            kind: ErrorKind::Authorization,
+            operation: "core.provision".into(),
+            message: "Invalid or already provisioned owner profile".into(),
+            location: None,
+            evidence: None,
+        };
+        if self.0.get().is_some() || config["cli_auth_credentials_store"] != "file" {
+            return Err(invalid());
+        }
+        let native = hub.provision_account(&scope, settings)?;
+        self.0
+            .set(ApprovedEndpoint {
+                scope,
+                config,
+                native,
+            })
+            .map_err(|_| invalid())
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl NativeAccountReader for SupervisorConnection {
+    fn read(&self, scope: &ServerScope, home: &Path) -> Option<NativeAccountSnapshot> {
+        StockAccountReader(Checkout(self)).read(scope, home)
+    }
+}
+
+#[cfg(target_os = "linux")]
+struct Checkout<'a>(&'a SupervisorConnection);
+
+#[cfg(target_os = "linux")]
+impl AttestedConnection for Checkout<'_> {
+    fn connect(
+        &self,
+        scope: &ServerScope,
+        home: &Path,
+    ) -> Option<(
+        tungstenite::WebSocket<std::os::unix::net::UnixStream>,
+        crate::contracts::session::ProfileDigest,
+    )> {
+        let approved = (self.0).0.get()?;
+        if &approved.scope != scope {
+            return None;
+        }
+        Some((
+            approved.native.verified(home, &approved.config)?,
+            approved.scope.profile_digest.clone(),
+        ))
+    }
+}
