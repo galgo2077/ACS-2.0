@@ -11,7 +11,7 @@ use crate::{
     },
     server::Work,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
     io::Read,
@@ -33,7 +33,7 @@ pub struct NativeAccountSnapshot {
     pub effective_profile: crate::contracts::session::ProfileDigest,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Grant {
     user: String,
@@ -65,29 +65,7 @@ impl<R: NativeAccountReader> GrantAuthority<R> {
     }
 
     fn load(&self) -> Option<Grant> {
-        let parent = self.grant_file.parent()?;
-        let uid = rustix::process::geteuid().as_raw();
-        let dir = fs::metadata(parent).ok()?;
-        if parent.canonicalize().ok()? != parent || dir.uid() != uid || dir.mode() & 0o077 != 0 {
-            return None;
-        }
-        let before = fs::symlink_metadata(&self.grant_file).ok()?;
-        if !private_file(&before, uid) || before.len() > 65536 {
-            return None;
-        }
-        let file = File::open(&self.grant_file).ok()?;
-        let opened = file.metadata().ok()?;
-        if !private_file(&opened, uid)
-            || (opened.dev(), opened.ino()) != (before.dev(), before.ino())
-        {
-            return None;
-        }
-        let mut bytes = Vec::new();
-        file.take(65537).read_to_end(&mut bytes).ok()?;
-        if bytes.len() > 65536 {
-            return None;
-        }
-        serde_json::from_slice(&bytes).ok()
+        read_private(&self.grant_file)
     }
 
     fn verify_grant(&self, grant: &Grant, scope: &ServerScope, home: &Path) -> NativeAuthorization {
@@ -408,3 +386,34 @@ impl AttestedConnection for Checkout<'_> {
         ))
     }
 }
+
+fn read_private<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    let parent = path.parent()?;
+    let uid = rustix::process::geteuid().as_raw();
+    let dir = fs::metadata(parent).ok()?;
+    if parent.canonicalize().ok()? != parent || dir.uid() != uid || dir.mode() & 0o077 != 0 {
+        return None;
+    }
+    let before = fs::symlink_metadata(path).ok()?;
+    if !private_file(&before, uid) || before.len() > 65536 {
+        return None;
+    }
+    let file = File::open(path).ok()?;
+    let opened = file.metadata().ok()?;
+    if !private_file(&opened, uid) || (opened.dev(), opened.ino()) != (before.dev(), before.ino()) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(65537).read_to_end(&mut bytes).ok()?;
+    if bytes.len() > 65536 {
+        return None;
+    }
+    serde_json::from_slice(&bytes).ok()
+}
+
+#[cfg(target_os = "linux")]
+mod scoped;
+#[cfg(target_os = "linux")]
+pub use scoped::open_scoped;
+#[cfg(target_os = "linux")]
+pub use scoped::ScopedIdentity;
