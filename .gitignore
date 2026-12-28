@@ -1,0 +1,17 @@
+/target/
+**/target/
+.env
+.env.*
+!.env.example
+.direnv/
+result
+result-*
+.codex/
+.acs-state/
+*.sqlite*
+*.log
+*.pem
+*.key
+auth.json
+__pycache__/
+.venv/

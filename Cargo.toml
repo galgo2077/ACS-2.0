@@ -1,0 +1,9 @@
+[package]
+name = "acs-codex"
+version = "0.1.0"
+edition = "2021"
+description = "Local session coordination for Codex"
+repository = "https://github.com/galgo2077/ACS-2.0"
+publish = false
+
+[dependencies]
