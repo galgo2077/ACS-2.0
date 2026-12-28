@@ -186,6 +186,14 @@ impl Connection {
             .map_err(transport)
     }
     fn call(&mut self, method: &str, params: Value) -> AcsResult<Value> {
+        let reply = self.exchange(method, params)?;
+        if reply.get("error").is_some() {
+            return Err(invalid());
+        }
+        reply.get("result").cloned().ok_or_else(invalid)
+    }
+
+    fn exchange(&mut self, method: &str, params: Value) -> AcsResult<Value> {
         self.id += 1;
         self.send(json!({"id":self.id,"method":method,"params":params}))?;
         let start = Instant::now();
@@ -199,10 +207,10 @@ impl Connection {
                         }
                         continue;
                     }
-                    if v["id"] != self.id || v.get("error").is_some() {
+                    if v["id"] != self.id {
                         return Err(invalid());
                     }
-                    return v.get("result").cloned().ok_or_else(invalid);
+                    return Ok(v);
                 }
                 Message::Ping(_) | Message::Pong(_) => continue,
                 _ => return Err(transport(())),
@@ -223,17 +231,28 @@ impl Connection {
         } else {
             ("thread/start", json!({"cwd":cwd}))
         };
-        let v = self
-            .call(method, params)
-            .map_err(|_| error(ErrorKind::UncertainEffect, "native attach unconfirmed"))?;
-        let unconfirmed = || error(ErrorKind::UncertainEffect, "native attach unconfirmed");
-        let actual = v["thread"]["id"].as_str().ok_or_else(unconfirmed)?;
+        let uncertain = || error(ErrorKind::UncertainEffect, "native attach unconfirmed");
+        let reply = self.exchange(method, params).map_err(|_| uncertain())?;
+        if let Some(id) = id {
+            if reply.get("result").is_none()
+                && reply["error"]["code"] == -32600
+                && reply["error"]["message"].as_str()
+                    == Some(format!("no rollout found for thread id {}", id.0).as_str())
+            {
+                return Err(error(ErrorKind::Contract, "thread/resume rejected: no rollout"));
+            }
+        }
+        if reply.get("error").is_some() {
+            return Err(uncertain());
+        }
+        let v = reply.get("result").ok_or_else(uncertain)?;
+        let actual = v["thread"]["id"].as_str().ok_or_else(uncertain)?;
         if actual.is_empty()
             || id.is_some_and(|i| i.0 != actual)
             || v["cwd"].as_str() != cwd.to_str()
             || v["thread"]["cwd"].as_str() != cwd.to_str()
         {
-            return Err(unconfirmed());
+            return Err(uncertain());
         }
         Ok(ThreadId(actual.into()))
     }
