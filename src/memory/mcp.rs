@@ -118,14 +118,13 @@ impl McpMemory {
 
     pub(super) fn search(&mut self, query: &str, limit: usize) -> AcsResult<Vec<ProjectDecision>> {
         let mut args = json!({"entityType": self.entity_type, "limit": limit});
-        let tool = if query.is_empty() {
-            "read_graph"
+        let nodes = if query.is_empty() {
+            parse_graph(tool_content(self.tool("read_graph", args, false)?)?)?
         } else {
             args["query"] = json!(query);
-            "search_nodes"
+            let content = tool_content(self.tool("search_nodes", args, false)?)?;
+            serde_json::from_value::<Vec<Node>>(content).map_err(|_| protocol_error())?
         };
-        let graph = tool_content(self.tool(tool, args, false)?)?;
-        let nodes = parse_graph(graph)?;
         nodes
             .into_iter()
             .take(limit)

@@ -53,6 +53,7 @@ struct Server {
     commit_then_disconnect: bool,
     allow_anonymous: bool,
     extra_tools: bool,
+    search_reply: Option<Value>,
 }
 
 struct Controlled(Arc<Mutex<Server>>);
@@ -128,7 +129,11 @@ impl mcp::Transport for Controlled {
                             })
                             .take(limit)
                             .collect();
-                        json!({"entities": found, "relations": []})
+                        if request["params"]["name"] == "search_nodes" {
+                            server.search_reply.clone().unwrap_or_else(|| json!(found))
+                        } else {
+                            json!({"entities": found, "relations": []})
+                        }
                     }
                     _ => panic!("unexpected tool"),
                 };
@@ -499,4 +504,26 @@ fn rejects_open_or_overexposed_services_and_untrusted_note_paths() {
     let dir_link = dir.path().join("linked");
     std::os::unix::fs::symlink(dir.path(), &dir_link).unwrap();
     assert!(PrivateNotes::open(&dir_link).is_err());
+}
+
+#[test]
+fn search_requires_an_array_of_authorized_nodes() {
+    let route = scope(&binding("tree-a", "thread-a"));
+    let server = Arc::new(Mutex::new(Server::default()));
+    let mut backend = McpMemory::with_transport(route, Box::new(Controlled(server.clone())));
+    assert!(backend.search("missing", 1).unwrap().is_empty());
+    for malformed in [json!({"entities": []}), json!([{"name": "incomplete"}])] {
+        server.lock().unwrap().search_reply = Some(malformed);
+        assert_eq!(
+            backend.search("test", 1).unwrap_err().kind,
+            ErrorKind::Contract
+        );
+    }
+    server.lock().unwrap().search_reply = Some(json!([{
+        "name": "test", "entityType": "foreign", "observations": ["test"]
+    }]));
+    assert_eq!(
+        backend.search("test", 1).unwrap_err().kind,
+        ErrorKind::Authorization
+    );
 }
