@@ -6,3 +6,6 @@ pub use crate::resume::{Coordinator, Pause, PrivateState};
 mod local;
 #[cfg(unix)]
 pub use local::{Core, Owner, Session};
+
+#[cfg(unix)]
+pub mod authority;
