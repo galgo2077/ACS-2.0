@@ -4,7 +4,7 @@
 Branch `p1/08-repair` → `int/ops`. Own only `src/repair/`. Keep changes local to this module. One stock Codex session. No generated credentials or private receipts in Git.
 
 ## Objective
-Use existing diagnostics to identify the first useful error, file and line when known. Preserve evidence. Apply one targeted change and verify the affected outcome. Avoid repeated suites, silent retries and zero-test success.
+Consume shared diagnostics, receipts and work notes. Use existing diagnostics to identify the first useful error, file and line when known. Preserve evidence. Apply one targeted change and verify the affected outcome. Avoid repeated suites, silent retries and zero-test success.
 
 ## Interface
 Compact diagnostic projection, decision on the next useful check, reusable evidence identity. Preserve mandatory checks and security boundaries.

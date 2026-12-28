@@ -8,7 +8,7 @@ repository = "https://github.com/galgo2077/ACS-2.0"
 publish = false
 
 [[bin]]
-name = "acs2"
+name = "acs"
 path = "src/main.rs"
 
 [dependencies]

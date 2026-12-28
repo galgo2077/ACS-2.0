@@ -4,7 +4,7 @@
 Branch `p1/01-config` → `int/core`. Own only `src/config/`. Keep changes local to this module. One stock Codex session. No generated credentials or private receipts in Git.
 
 ## Objective
-Keep acs.nix the single authoring source. Export versioned defaults before packaging. A normal Cargo build and launch must not require Nix. Validate integrity and unknown keys. Use built-in defaults until an explicit user-owned override is selected. Never evaluate a project checkout as user configuration.
+Implement against `contracts::config::Settings`. Keep acs.nix the single authoring source. Stage Cargo and Nix changes as integration proposals in this module. Export versioned defaults before packaging. A normal Cargo build and launch must not require Nix. Validate integrity and unknown keys. Use built-in defaults until an explicit user-owned override is selected. Never evaluate a project checkout as user configuration.
 
 ## Interface
 Portable settings, validation and generation parity on Linux, macOS and Windows. Cargo must work without a local Nix installation. No home-directory writes in build.rs.

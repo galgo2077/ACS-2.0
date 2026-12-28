@@ -1,3 +1,3 @@
-# Development contract
+# ACS 2.0 development
 
-Work only in your assigned checkout and branch. Read the matching src/<area>/SCOPE.md. Use short natural replies, narrow commands and one relevant check per change. Preserve required project checks. Fix one demonstrated cause at a time. Keep private state outside Git. No child agents, global installs, deployment or merges from topic branches. The integrator owns root files. Stop on overlapping writes or a wrong checkout.
+Stay in the assigned branch, worktree and writable paths. Read the matching module SCOPE.md. The integrator owns shared files and contracts. Expand context when the task or first actionable failure calls for it. Use native skills and the smallest relevant check. Keep private state outside Git. Preserve permissions, peer work and existing Codex installations. No child agents or publication in Phase 0.

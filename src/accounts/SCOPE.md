@@ -4,7 +4,7 @@
 Branch `p1/03-switch` → `int/core`. Own only `src/accounts/`. Keep changes local to this module. One stock Codex session. No generated credentials or private receipts in Git.
 
 ## Objective
-Select an authorized account per new session without copying secrets. Probe the installed codex-switch version and contract. Avoid wrapping every TUI in a new switch run. Keep the native account path available. If proxy mode cannot isolate a session, mark it unsupported for sharing.
+Select an authorized account per new session without copying secrets. Evaluate compatible upstream Codex Switch interfaces and preserve each connected session's selected identity. Avoid wrapping every TUI in a new switch run. Keep the native account path available. If proxy mode cannot isolate a session, mark it unsupported for sharing.
 
 ## Interface
 Resolve an opaque account binding. Do not rotate identities on rate limits, overwrite global auth or read another profile.

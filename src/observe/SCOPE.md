@@ -4,7 +4,7 @@
 Branch `p1/10-observe` → `int/ops`. Own only `src/observe/`. Keep changes local to this module. One stock Codex session. No generated credentials or private receipts in Git.
 
 ## Objective
-Read existing native receipts for thread, quota state without credentials, last useful action, next wake, pending user action and counters. No periodic prompts. Measure all clients plus helpers and cache services together.
+Build a demand-driven Rust TUI, provisionally acs monitor. Group agents by session and report fresh and cached input, token totals, RAM, CPU, shell commands, current operation, last error, recovery status and pending alarms. Closing it ends dedicated sampling. Reuse counters with no telemetry database or model calls. Read existing native receipts for thread, quota state without credentials, last useful action, next wake, pending user action and counters. No periodic prompts. Measure all clients plus helpers and cache services together.
 
 ## Interface
 Redacted status and reproducible comparison spec. Differentiate commands, tests, tokens, wall time and total memory across the process tree.

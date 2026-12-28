@@ -4,7 +4,7 @@
 Branch `p1/07-tools` → `int/context`. Own only `src/tools/`. Keep changes local to this module. One stock Codex session. No generated credentials or private receipts in Git.
 
 ## Objective
-Try native capabilities, then an existing scoped MCP or CLI. Use CLI-Hub on a gap. Generate with the CLI-Anything skill only for a reusable missing capability. Isolate acquisition, generation and validation. Do not enable unreviewed executables, plugins or hooks.
+Try an existing tool, then an existing scoped MCP. Verify provenance, integrity, license, effects and compatibility before registration and reuse. Use CLI-Hub on a gap. Generate with the CLI-Anything skill only for a reusable missing capability. Isolate acquisition, generation and validation. Do not enable unreviewed executables, plugins or hooks.
 
 ## Interface
 Capability discovery, decisions and validation evidence. RTK is optional for summaries. Keep raw errors and exact reads accessible.
