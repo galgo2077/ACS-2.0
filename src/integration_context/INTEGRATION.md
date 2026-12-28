@@ -78,3 +78,11 @@ and default features disabled. Disposable TLS tests confirmed authenticated
 write/read-back, the search incompatibility, private continuity, foreign
 profile and stale revision rejection, and child cleanup. Other OSes and
 production account attachment remain unverified.
+
+## Wave 4.2 memory handoff
+
+Repair #15 at `1e39ee1c7769b51acc146f989fcdd44c11cf452676344b66d88fcf4dcc879b2e` decodes the upstream entity array for nonempty searches. The window passes a text query to `recall_decisions` and returns the selected decision ID as metadata. A caller writing a decision already gets exact-name verification through `open_nodes`, with the expected scoped entity type, single observation, name and approved content checked.
+
+On one fresh v5.2.1 dataset a single authenticated write succeeded. Exact-name read-back returned the stored decision, searching an approved content word found it, and searching the full hyphenated name returned zero results. Preserve free-text search semantics. The frozen caller has no separate exact-ID retrieval requirement.
+
+The TLS backend, broker, private notes, foreign-profile rejection and child cleanup ran locally with fixture authority and two synthetic bindings. Both fresh file-store Stock homes reported logged out. End-to-end recall with supervisor-issued, account-authorized Stock bindings remains pending an owner-provisioned grant.
