@@ -29,6 +29,7 @@ struct Enrollment {
 pub struct ScopedIdentity<R>(Arc<Policy<R>>);
 
 struct Policy<R> {
+    _home_lock: File,
     identity: GrantAuthority<R>,
     approved: Grant,
     routes: HashMap<(String, String), (PathBuf, PathBuf)>,
@@ -120,6 +121,18 @@ pub fn open_scoped(
     {
         return Err(denied());
     }
+    // The runtime lock alone cannot exclude a second caller using a different
+    // runtime for the same enrolled native home.
+    let home_lock = File::open(&e.home).map_err(|_| denied())?;
+    let meta = home_lock.metadata().map_err(|_| denied())?;
+    if !meta.is_dir()
+        || meta.uid() != rustix::process::geteuid().as_raw()
+        || meta.mode() & 0o777 != 0o700
+        || e.home.canonicalize().ok().as_deref().map(Path::as_os_str) != Some(e.home.as_os_str())
+    {
+        return Err(denied());
+    }
+    home_lock.try_lock().map_err(|_| denied())?;
     let mut routes = HashMap::new();
     let mut files = HashSet::new();
     let mut cwds = HashSet::new();
@@ -164,6 +177,7 @@ pub fn open_scoped(
     };
     let provider = SupervisorConnection::default();
     let policy = Arc::new(Policy {
+        _home_lock: home_lock,
         identity: GrantAuthority::new(enrollment, e.home.clone(), provider.clone()),
         approved: Grant {
             user: e.user,
