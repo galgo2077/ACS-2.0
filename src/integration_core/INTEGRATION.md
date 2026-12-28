@@ -84,3 +84,26 @@ authority. Reauthorize the full binding and cwd, verify native lookup, then
 pass that exact binding to the monitor. Keep automatic continuation pending
 until writer-atomic dispatch, provider reset evidence, and owner lifecycle
 adapters have been verified. Never replay an uncertain effect.
+
+## Disposable account admission on Unix
+
+Use one `Arc<authority::GrantAuthority<_>>` per registered disposable home.
+Supply it to the account resolver and to `authority::GrantOwner`, wrapping
+the coordinator's existing binding and work inventory. Keep the grant and
+its private parent outside the native home under stable trusted ancestors.
+Write grants by atomic replacement. Serialize renewal and revocation with
+admissions. A removed or expired grant denies the next admission or lookup.
+
+The JSON grant contains strings `user`, `account`, `profile`, `native_user_id`,
+`home`, `project`, `worktree`, and `cwd`, a `threads` array of exact permitted
+native IDs, and an integer `expires_unix` in UTC seconds. The owner provisions
+these values independently. Both paths are absolute and canonical.
+
+`StockAccountReader` requests `account/read` with refresh disabled on a fresh
+initialized connection. The coordinator's `AttestedConnection` provider must
+pin that connection to the intended process and home, verify file credential
+storage and effective profile, and return it without reentering Hub. Admission
+requires a matching ChatGPT user ID. Stock's account response alone cannot
+verify a project, effective profile or existing server. The current Hub keeps
+its child handle private. Live deployment still needs the trusted endpoint
+provider and a current owner-issued grant.
