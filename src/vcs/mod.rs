@@ -1,7 +1,7 @@
 //! Read-only native Git checks at the boundaries of a worktree assignment.
 use std::{
     collections::BTreeSet,
-    ffi::{CString, OsStr, OsString},
+    ffi::{OsStr, OsString},
     fs, io,
     os::unix::ffi::{OsStrExt, OsStringExt},
     path::{Component, Path, PathBuf},
@@ -504,19 +504,7 @@ fn exists(path: &Path) -> AcsResult<bool> {
 }
 
 fn writable(path: &Path, directory: bool) -> AcsResult<()> {
-    // Linux faccessat with effective IDs checks access without opening a lock for writing.
-    extern "C" {
-        fn faccessat(
-            dirfd: std::ffi::c_int,
-            pathname: *const std::ffi::c_char,
-            mode: std::ffi::c_int,
-            flags: std::ffi::c_int,
-        ) -> std::ffi::c_int;
-    }
-    const AT_FDCWD: std::ffi::c_int = -100;
-    const AT_EACCESS: std::ffi::c_int = 0x200;
-    const W_OK: std::ffi::c_int = 2;
-    const X_OK: std::ffi::c_int = 1;
+    use rustix::fs::{accessat, Access, AtFlags, CWD};
 
     let kind_matches = metadata(path)?.is_some_and(|value| {
         if directory {
@@ -525,11 +513,15 @@ fn writable(path: &Path, directory: bool) -> AcsResult<()> {
             value.is_file()
         }
     });
-    let name = CString::new(path.as_os_str().as_bytes())
-        .map_err(|_| environment("Git metadata contains an invalid native path."))?;
-    let mode = if directory { W_OK | X_OK } else { W_OK };
-    // SAFETY: name is NUL-terminated and remains alive for the duration of the call.
-    if !kind_matches || unsafe { faccessat(AT_FDCWD, name.as_ptr(), mode, AT_EACCESS) } != 0 {
+    if path.as_os_str().as_bytes().contains(&0) {
+        return Err(environment("Git metadata contains an invalid native path."));
+    }
+    let mode = if directory {
+        Access::WRITE_OK | Access::EXEC_OK
+    } else {
+        Access::WRITE_OK
+    };
+    if !kind_matches || accessat(CWD, path, mode, AtFlags::EACCESS).is_err() {
         return Err(environment(
             "Git metadata is read-only or inaccessible. Use an authorized writable session.",
         ));

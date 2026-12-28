@@ -2,8 +2,8 @@
 
 Wire `vcs` from the ops module graph on Linux (`#[cfg(target_os = "linux")]`).
 Expose the assignment and preflight API to the integration caller and reuse
-`contracts::error::AcsResult`. Cargo dependencies, features and lockfile need no
-changes. Use native Git with support for `--no-lazy-fetch`, `--show-ref-format`
+`contracts::error::AcsResult`. Enable the `fs` feature on the existing Linux `rustix` dependency
+(verified with locked version 1.1.6). Use native Git with support for `--no-lazy-fetch`, `--show-ref-format`
 and porcelain v1 NUL output. The fixture uses Git's relative linked-worktree
 support. Git 2.56.1 was used for verification. Provision native Git in the Linux
 runtime. Apple and Windows adapters need their own effective-access checks and
