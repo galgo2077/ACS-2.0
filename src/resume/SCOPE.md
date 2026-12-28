@@ -4,7 +4,7 @@
 Branch `p1/04-resume` → `int/core`. Own only `src/resume/`. Keep changes local to this module. One stock Codex session. No generated credentials or private receipts in Git.
 
 ## Objective
-Persist the exact thread binding and confirmed provider reset timestamp before pausing. Arrange one durable wake event and deduplicate wakeups. At wake verify account, current access, task status and worktree. Reattach to a running thread or resume the exact inactive one. Reopen the terminal only for a user-armed task.
+Persist the exact thread binding and confirmed provider reset timestamp before pausing. Arrange one durable wake event and deduplicate wakeups. At wake verify account, current access, task status and worktree. Reattach to a running thread or resume the exact inactive one. Reopen only the user’s system default terminal for an armed task. Never install terminals. Support Linux, macOS and Windows. With no eligible desktop, preserve the pending handoff.
 
 ## Interface
 State machine, durable wake scheduling and terminal handoff. A user cancellation disarms. Never replay uncertain effects. No polling by model, credential changes or billing changes.

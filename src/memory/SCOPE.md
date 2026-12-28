@@ -4,7 +4,7 @@
 Branch `p1/06-memory` → `int/context`. Own only `src/memory/`. Keep changes local to this module. One stock Codex session. No generated credentials or private receipts in Git.
 
 ## Objective
-Separate a private hot task summary from sanitized cold project decisions. Reuse one MCP memory backend per authorized data boundary, shared by eligible sessions. Compare mcp-memory in graph-only mode with Cognee over authenticated HTTP. No second index or implicit cross-account access.
+Separate a private hot task summary from sanitized cold project decisions. Require both project and account identity to share decisions. Keep active notes private by worktree and thread. Reuse one MCP memory backend per authorized data boundary, shared by eligible sessions. Compare mcp-memory in graph-only mode with Cognee over authenticated HTTP. No second index or implicit cross-account access.
 
 ## Interface
 Memory adapter contracts, opt-in shared writes, lifecycle and fallback to local notes. No credentials, transcripts or live logs in Git.

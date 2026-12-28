@@ -11,6 +11,7 @@
   resume = {
     requireConfirmedReset = true;
     reopenArmedTerminal = true;
+    terminal = "system-default-only";
     reconcileBeforeContinue = true;
     stopOnCancel = true;
   };

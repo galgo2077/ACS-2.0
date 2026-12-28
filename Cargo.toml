@@ -2,8 +2,13 @@
 name = "acs-codex"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 description = "Local session coordination for Codex"
 repository = "https://github.com/galgo2077/ACS-2.0"
 publish = false
+
+[[bin]]
+name = "acs2"
+path = "src/main.rs"
 
 [dependencies]
