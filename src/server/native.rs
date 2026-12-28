@@ -239,7 +239,10 @@ impl Connection {
                 && reply["error"]["message"].as_str()
                     == Some(format!("no rollout found for thread id {}", id.0).as_str())
             {
-                return Err(error(ErrorKind::Contract, "thread/resume rejected: no rollout"));
+                return Err(error(
+                    ErrorKind::Contract,
+                    "thread/resume rejected: no rollout",
+                ));
             }
         }
         if reply.get("error").is_some() {
